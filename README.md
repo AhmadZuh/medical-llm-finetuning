@@ -1,47 +1,39 @@
 # Medical LLM Fine-Tuning with GPT-NeoX-20B
 
-A notebook experiment that adapts [EleutherAI GPT-NeoX-20B](https://huggingface.co/EleutherAI/gpt-neox-20b), a decoder-only causal language model, to medical question answering. The original run loaded the base model in 4-bit precision and trained LoRA adapters on a Tesla T4 in Google Colab.
+I fine-tuned [EleutherAI's GPT-NeoX-20B](https://huggingface.co/EleutherAI/gpt-neox-20b) on medical question-and-answer examples. I wanted to see what a short fine-tuning run could do with a 20-billion-parameter model on a single Colab T4. I used 4-bit quantization to fit the base model in memory and LoRA to train a small set of adapter weights.
 
-**Educational experiment. The model has not been clinically validated. Its outputs are unsuitable for medical advice, diagnosis, or patient care.**
+[Open the notebook](medical-llm-finetuning.ipynb) to see the data preparation, training logs, and generated answers.
 
-[Open the notebook](medical-llm-finetuning.ipynb) to review the executable workflow, saved training logs, charts, and generated examples.
+## Data and training
 
-## Dataset and methodology
+I used [Medical Meadow WikiDoc Patient Information](https://huggingface.co/datasets/medalpaca/medical_meadow_wikidoc_patient_information). After removing 92 duplicates from 5,942 records, I formatted the remaining 5,850 examples as instruction, question, and answer. A seeded 90/10 split produced 5,265 training examples and 585 validation examples. I evaluated on the first 100 validation examples during training to keep the checks short.
 
-The notebook uses [Medical Meadow WikiDoc Patient Information](https://huggingface.co/datasets/medalpaca/medical_meadow_wikidoc_patient_information) from the Medalpaca project. It removes 92 duplicates from 5,942 source rows, formats each remaining example as instruction, question and answer, then seeds a 90/10 split with 5,265 training and 585 validation examples. To fit the original Colab run, evaluation during training uses the first 100 examples from that validation split.
-
-| Component | Original configuration |
+| Component | Configuration |
 | --- | --- |
-| Model | `EleutherAI/gpt-neox-20b` and its matching tokenizer |
-| Quantization | bitsandbytes 4-bit NF4, double quantization and FP16 compute |
-| LoRA | Rank 8, alpha 16, dropout 0.05, bias disabled, `query_key_value` projections |
-| Tokenization | Right padding with a 384-token training limit and truncation |
-| Training | Hugging Face Transformers `Trainer`, causal language modeling, gradient checkpointing and FP16 |
-| Schedule | 50 optimizer steps, per-device batch size 1, accumulation over 8 batches, peak learning rate `2e-4`, 5 warmup steps |
+| Base model | `EleutherAI/gpt-neox-20b` with its matching tokenizer |
+| Quantization | bitsandbytes 4-bit NF4, double quantization, and FP16 compute |
+| LoRA | Rank 8, alpha 16, dropout 0.05, no bias, applied to the `query_key_value` projections |
+| Tokenization | Right padding and truncation at 384 tokens |
+| Training | Hugging Face Transformers `Trainer`, causal language modeling, gradient checkpointing, and FP16 |
+| Schedule | 50 optimizer steps, per-device batch size 1, 8 gradient accumulation steps, learning rate `2e-4`, and 5 warmup steps |
 
-The notebook reports **8,650,752 trainable parameters** out of 20,563,218,432 after adding the adapters (**0.0421%**). At 384 tokens, 148 of the 5,850 formatted examples exceeded the sequence limit before truncation.
+The adapters made **8,650,752 of 20,563,218,432 parameters trainable**, or **0.0421%**. The 384-token limit truncated 148 formatted examples.
 
-## Recorded results
+## Results
 
 | Optimizer step | Logged training loss | Validation loss on 100 examples |
 | --- | ---: | ---: |
 | 25 | 1.697251 | 1.512145 |
 | 50 | 1.477686 | 1.440956 |
 
-The Trainer reports an overall training loss of **1.679797** across the run, distinct from the step-50 logging window. The recorded training runtime was **1,246.78 seconds** on a Tesla T4 with 14.56 GiB of reported memory. These losses describe the original run's next-token modeling objective.
+The full run had a mean training loss of **1.679797** and took **1,246.78 seconds** on a Tesla T4 with 14.56 GiB of reported memory.
 
-The notebook records a qualitative review of five generated answers. Several stayed on topic, while others were poorly structured or incomplete. The dehydration example omitted the common symptoms asked for. The evaluation includes no base-model comparison, independent clinical review, or factual accuracy metric, so the results establish that the training workflow ran and that validation loss fell on the monitored subset.
+I also reviewed five generated answers. Several stayed on topic, but others were poorly structured or incomplete. The answer to a question about dehydration, for instance, omitted the common symptoms it was asked to describe. The run measures next-token loss on a small validation subset. It includes no base-model comparison, independent clinical review, or factual accuracy score.
 
-## Review or run the notebook
+## Run the notebook
 
-- **Review the recorded run.** Open the notebook on GitHub or in Jupyter to read the saved results without executing any cells.
-- **Reproduce the workflow.** Open the notebook in Google Colab, select a CUDA GPU runtime, and run from the setup section onward. The notebook installs Transformers, Datasets, PEFT, bitsandbytes, Accelerate and TRL, then loads the upstream model and dataset. The installation cell uses the original unpinned packages. Package compatibility and Colab GPU availability can vary.
-- **Inspect generation.** The evaluation and optional interactive cells use the in-memory adapted model after training. The original save cell writes the adapter and tokenizer to `./medbot_lora_adapter` within the runtime. The notebook records a successful save, but the exported files are unavailable in this repository. The saved outputs document the original generation run.
+Open the notebook in Google Colab, select a CUDA GPU runtime, and run from the setup section. The notebook installs the required packages and downloads the model and dataset. The packages are unpinned, so compatibility can vary. The initial model download is large, and the notebook saves the adapter and tokenizer to `./medbot_lora_adapter` in the runtime after training. This repository contains the notebook and its saved outputs.
 
-## Limitations
+**Educational use only.** The model has no clinical validation, and its responses are unsuitable for medical advice, diagnosis, or patient care.
 
-- Fifty training steps cover a small fraction of one epoch. Validation loss was measured on 100 examples from one dataset.
-- Greedy text generation can produce incomplete, inaccurate or misleading answers. The notebook has no external fact-checking, clinical review, or safety evaluation.
-- The model download is large even when weights are loaded in 4-bit precision. The original run depends on a CUDA environment and the availability of upstream dependencies.
-
-Developed during the **ZAKA Machine Learning Specialization**. The base model is credited to [EleutherAI](https://huggingface.co/EleutherAI/gpt-neox-20b) and the dataset to [Medalpaca and WikiDoc](https://huggingface.co/datasets/medalpaca/medical_meadow_wikidoc_patient_information).
+Built during the **ZAKA Machine Learning Specialization**, using the GPT-NeoX-20B model from EleutherAI and the Medical Meadow dataset from Medalpaca and WikiDoc.
